@@ -66,7 +66,6 @@
         .email-status-msg { font-size: 12px; margin-top: 6px; display: none; font-weight: 500; }
         .whatsapp-btn { background: #25d366; color: white; text-decoration: none; display: block; padding: 13px; border-radius: 8px; font-weight: bold; margin-top: 12px; font-size: 15px; }
 
-        /* Animated Loading Overlay Styles */
         .loading-overlay {
             position: fixed;
             top: 0;
@@ -101,7 +100,6 @@
     </style>
 </head>
 <body>
-    <!-- Animated Loading Overlay -->
     <div id="loadingOverlay" class="loading-overlay" style="display:none;">
         <div class="spinner"></div>
         <div class="loading-text">Placing your order, please wait...</div>
@@ -113,7 +111,6 @@
         </div>
         <h2 id="formHeading">Kitchen Order Form</h2>
 
-        <!-- On-Page Event / Menu Switcher -->
         <div id="eventSwitcher" class="event-switcher" style="display:none;"></div>
 
         <div id="loader" class="status-msg">Loading menu...</div>
@@ -126,7 +123,6 @@
             <label for="customerMobile">Mobile Number *</label>
             <input type="tel" id="customerMobile" required placeholder="Enter your mobile number">
 
-            <!-- Dynamic Order Type Section (populated from Events!Allowed Order Type) -->
             <div id="orderTypeContainer" class="order-type-box"></div>
 
             <label>Browse & Select Items *</label>
@@ -136,7 +132,6 @@
 
             <div style="height: 30px;"></div>
 
-            <!-- Sticky Bottom Checkout Bar -->
             <div class="sticky-footer">
                 <div>
                     <div class="total-text">Total: <span id="stickyTotal" class="total-amount">$0.00</span></div>
@@ -151,7 +146,6 @@
             
             <div id="receiptDetails" class="receipt-card"></div>
 
-            <!-- Optional Customer Receipt Email (not saved to Google Sheet backend) -->
             <div id="emailReceiptBox" class="email-receipt-box">
                 <label for="customerReceiptEmail" style="font-size: 13px; margin-bottom: 6px;">Optional: Send a copy of this receipt to your email</label>
                 <div class="email-row">
@@ -160,12 +154,6 @@
                 </div>
                 <div id="emailStatusMsg" class="email-status-msg"></div>
             </div>
-
-            <!-- WHATSAPP FEATURE (Commented Out as Requested) -->
-            <!--
-            <p style="font-size: 13px; color: #2d6a4f; margin-bottom: 6px;">Optional: Send a copy directly to our WhatsApp</p>
-            <a id="whatsappLink" href="#" target="_blank" class="whatsapp-btn">Send Order Details via WhatsApp</a>
-            -->
 
             <button type="button" class="submit-btn" style="margin-top:12px; background:#046A38; width:100%;" onclick="location.reload()">Place Another Order</button>
             <p style="font-size: 13px; color: #000000; margin-bottom: 6px; margin-top:10px;">Thank you for your support!</p>
@@ -211,6 +199,14 @@
             return (rawMsg || "Online pre-orders are closed for now.")
                 .replace('Arthi Shivaram', '<strong>Arthi Shivaram</strong>')
                 .replace('0433 949 007', '<strong>0433 949 007</strong>');
+        }
+
+        function showErrorState(message) {
+            document.getElementById('loader').style.display = 'none';
+            document.getElementById('orderForm').style.display = 'none';
+            const closedDiv = document.getElementById('closedMsg');
+            closedDiv.innerHTML = `${message}<br><br><button type="button" class="submit-btn" onclick="location.reload()">Retry</button>`;
+            closedDiv.style.display = 'block';
         }
 
         function configureOrderType(allowedRaw) {
@@ -314,40 +310,50 @@
 
         function processServerData(data) {
             document.getElementById('loader').style.display = 'none';
-            serverBundle = data;
 
-            const allEvents = Array.isArray(data.events) ? data.events : [];
-            const visibleEvents = allEvents.filter(ev => !isHiddenWebEvent(ev.eventName));
-            serverBundle.events = visibleEvents;
-
-            let initialEventName = !isHiddenWebEvent(data.eventName)
-                ? data.eventName
-                : (visibleEvents[0] ? visibleEvents[0].eventName : '');
-
-            if (!initialEventName && visibleEvents[0]) {
-                initialEventName = visibleEvents[0].eventName;
-            }
-
-            if (eventParam && !isHiddenWebEvent(eventParam)) {
-                const lowerParam = eventParam.toLowerCase();
-                const paramMatch = visibleEvents.find(ev => {
-                    const n = String(ev.eventName || '').toLowerCase();
-                    return n === lowerParam || n.indexOf(lowerParam) !== -1;
-                });
-                if (paramMatch) {
-                    initialEventName = paramMatch.eventName;
+            try {
+                if (!data || typeof data !== 'object') {
+                    throw new Error('Invalid server data.');
                 }
-            }
 
-            if (!initialEventName) {
-                document.getElementById('orderForm').style.display = 'none';
-                const closedDiv = document.getElementById('closedMsg');
-                closedDiv.innerHTML = 'Online ordering is currently unavailable.';
-                closedDiv.style.display = 'block';
-                return;
-            }
+                serverBundle = data;
 
-            selectEvent(initialEventName);
+                const allEvents = Array.isArray(data.events) ? data.events : [];
+                const visibleEvents = allEvents.filter(ev => !isHiddenWebEvent(ev.eventName));
+                serverBundle.events = visibleEvents;
+
+                let initialEventName = !isHiddenWebEvent(data.eventName)
+                    ? data.eventName
+                    : (visibleEvents[0] ? visibleEvents[0].eventName : '');
+
+                if (!initialEventName && visibleEvents[0]) {
+                    initialEventName = visibleEvents[0].eventName;
+                }
+
+                if (eventParam && !isHiddenWebEvent(eventParam)) {
+                    const lowerParam = eventParam.toLowerCase();
+                    const paramMatch = visibleEvents.find(ev => {
+                        const n = String(ev.eventName || '').toLowerCase();
+                        return n === lowerParam || n.indexOf(lowerParam) !== -1;
+                    });
+                    if (paramMatch) {
+                        initialEventName = paramMatch.eventName;
+                    }
+                }
+
+                if (!initialEventName) {
+                    document.getElementById('orderForm').style.display = 'none';
+                    const closedDiv = document.getElementById('closedMsg');
+                    closedDiv.innerHTML = 'Online ordering is currently unavailable.';
+                    closedDiv.style.display = 'block';
+                    return;
+                }
+
+                selectEvent(initialEventName);
+            } catch (err) {
+                console.error('Error processing server data:', err);
+                showErrorState('⚠️ Unable to display the menu right now.');
+            }
         }
 
         window.addEventListener('DOMContentLoaded', () => {
@@ -370,22 +376,32 @@
                 ? `${scriptURL}?event=${encodeURIComponent(eventParam)}`
                 : scriptURL;
 
-            fetch(getUrl)
-                .then(res => res.json())
+            const controller = new AbortController();
+            const timeoutId = setTimeout(() => controller.abort(), 12000);
+
+            fetch(getUrl, { signal: controller.signal })
+                .then(res => {
+                    if (!res.ok) {
+                        throw new Error(`HTTP ${res.status}`);
+                    }
+                    return res.json();
+                })
                 .then(data => {
-                    hasLoaded = true;
+                    clearTimeout(timeoutId);
                     if (data) {
                         localStorage.setItem(cacheKey, JSON.stringify(data));
                     }
+                    hasLoaded = true;
                     processServerData(data);
                 })
                 .catch(err => {
+                    clearTimeout(timeoutId);
                     console.error("Fetch error: ", err);
                     if (!hasLoaded) {
-                        document.getElementById('loader').style.display = 'none';
-                        const closedDiv = document.getElementById('closedMsg');
-                        closedDiv.innerHTML = '⚠️ Unable to connect to the menu server. Please check your internet connection or Google Apps Script deployment.';
-                        closedDiv.style.display = 'block';
+                        const reason = err && err.name === 'AbortError'
+                            ? '⚠️ The menu server took too long to respond.'
+                            : '⚠️ Unable to load the menu. Please check your connection or Google Apps Script permissions.';
+                        showErrorState(reason);
                     }
                 });
         });
@@ -581,7 +597,6 @@
                 items: items
             };
 
-            // Show the animated loading overlay immediately
             document.getElementById('loadingOverlay').style.display = 'flex';
 
             fetch(scriptURL, {
@@ -591,7 +606,78 @@
             })
             .then(res => res.json())
             .then(data => {
-                // Hide the loading overlay once response arrives
                 document.getElementById('loadingOverlay').style.display = 'none';
 
-                if (data.result === 'success')
+                if (data.result === 'success') {
+                    const now = new Date();
+                    const sydneyDateTime = now.toLocaleString('en-AU', {
+                        timeZone: 'Australia/Sydney',
+                        day: '2-digit',
+                        month: '2-digit',
+                        year: 'numeric',
+                        hour: 'numeric',
+                        minute: '2-digit',
+                        hour12: true
+                    });
+
+                    const orderIdDisplay = data.orderId ? data.orderId : 'N/A';
+
+                    lastReceiptData = {
+                        orderId: orderIdDisplay,
+                        orderDate: `${sydneyDateTime} `,
+                        eventName: currentEventName,
+                        customerName: custName,
+                        customerMobile: custMobile,
+                        orderType: orderType,
+                        locationLabel: locationLabel,
+                        locationAddress: KITCHEN_ADDRESS,
+                        items: receiptItemsList,
+                        totalAmount: totalAmount
+                    };
+
+                    document.getElementById('customerReceiptEmail').value = '';
+                    const emailStatusEl = document.getElementById('emailStatusMsg');
+                    emailStatusEl.style.display = 'none';
+                    emailStatusEl.textContent = '';
+
+                    document.getElementById('receiptDetails').innerHTML = `
+                        <h4>Order Summary</h4>
+                        <div style="margin-bottom:8px;">
+                            <strong>Order ID:</strong> ${orderIdDisplay}<br>
+                            <strong>Order Date:</strong> ${sydneyDateTime} <br>
+                            ${currentEventName ? `<strong>Menu:</strong> ${currentEventName}<br>` : ''}
+                            <strong>Name:</strong> ${custName}<br>
+                            <strong>Mobile:</strong> ${custMobile}<br>
+                            <strong>Order Type:</strong> ${orderType}<br>
+                            <strong>${locationLabel}:</strong> <a href="${KITCHEN_MAPS_URL}" target="_blank" rel="noopener noreferrer" style="color:#2d6a4f;">${KITCHEN_ADDRESS}</a>
+                        </div>
+                        <div style="border-top:1px solid #eee; padding-top:8px;">
+                            ${receiptItemsHtml}
+                        </div>
+                        <div class="receipt-total">
+                            <span>Total Paid / Due:</span>
+                            <span>${totalAmount}</span>
+                        </div>
+                        <div style="margin-top:12px; padding:10px; background:#fdfcdc; border:1px solid #f1dca7; border-radius:6px; text-align:center;">
+                            <div style="font-size: 1.1rem; font-weight: bold; color: #000;">PayID: 0433949007</div>
+                            <div style="font-size: 0.95rem; color: #333; font-weight: 600;">Arthi Shivaram</div>
+                        </div>
+                    `;
+
+                    document.getElementById('eventSwitcher').style.display = 'none';
+                    document.getElementById('orderForm').style.display = 'none';
+
+                    document.getElementById('successScreen').style.display = 'block';
+                } else {
+                    throw new Error(data.error || 'Unknown error');
+                }
+            })
+            .catch(err => {
+                document.getElementById('loadingOverlay').style.display = 'none';
+                console.error("Submit error: ", err);
+                alert('There was a problem submitting your order: ' + (err.message || 'Please try again.'));
+            });
+        }
+    </script>
+</body>
+</html>
