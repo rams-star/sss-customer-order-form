@@ -113,7 +113,7 @@
         </div>
         <h2 id="formHeading">Kitchen Order Form</h2>
 
-        <!-- On-Page Event / Menu Switcher (e.g., South Indian Breakfast | Daily Lunch) -->
+        <!-- On-Page Event / Menu Switcher -->
         <div id="eventSwitcher" class="event-switcher" style="display:none;"></div>
 
         <div id="loader" class="status-msg">Loading menu...</div>
@@ -177,6 +177,9 @@
         const KITCHEN_ADDRESS = '15, Bannaby Cres, Schofields, NSW 2762';
         const KITCHEN_MAPS_URL = 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(KITCHEN_ADDRESS);
 
+        // Hide these event names on the web form (leave empty [] to show all)
+        const HIDDEN_WEB_EVENTS = ['daily lunch'];
+
         let serverBundle = null;
         let currentEventName = '';
         let menuData = [];
@@ -186,6 +189,10 @@
         const urlParams = new URLSearchParams(window.location.search);
         const eventParam = (urlParams.get('event') || '').trim();
         const cacheKey = 'sss_menu_bundle_cache';
+
+        function isHiddenWebEvent(name) {
+            return HIDDEN_WEB_EVENTS.includes(String(name || '').trim().toLowerCase());
+        }
 
         function getLocationLabel(orderType) {
             if (orderType === 'Eat In') return 'Dine-in Location';
@@ -261,7 +268,7 @@
             switcher.style.display = 'flex';
             switcher.innerHTML = eventsList.map(ev => {
                 const isActive = ev.eventName === activeName;
-                const safeName = ev.eventName.replace(/'/g, "\\'");
+                const safeName = String(ev.eventName).replace(/'/g, "\\'");
                 return `<button type="button" class="event-pill ${isActive ? 'active' : ''}" onclick="selectEvent('${safeName}')">${ev.eventName}</button>`;
             }).join('');
         }
@@ -309,18 +316,35 @@
             document.getElementById('loader').style.display = 'none';
             serverBundle = data;
 
-            const eventsList = Array.isArray(data.events) ? data.events : [];
-            let initialEventName = data.eventName || (eventsList[0] ? eventsList[0].eventName : 'Kitchen Order Form');
+            const allEvents = Array.isArray(data.events) ? data.events : [];
+            const visibleEvents = allEvents.filter(ev => !isHiddenWebEvent(ev.eventName));
+            serverBundle.events = visibleEvents;
 
-            if (eventParam) {
+            let initialEventName = !isHiddenWebEvent(data.eventName)
+                ? data.eventName
+                : (visibleEvents[0] ? visibleEvents[0].eventName : '');
+
+            if (!initialEventName && visibleEvents[0]) {
+                initialEventName = visibleEvents[0].eventName;
+            }
+
+            if (eventParam && !isHiddenWebEvent(eventParam)) {
                 const lowerParam = eventParam.toLowerCase();
-                const paramMatch = eventsList.find(ev => {
+                const paramMatch = visibleEvents.find(ev => {
                     const n = String(ev.eventName || '').toLowerCase();
                     return n === lowerParam || n.indexOf(lowerParam) !== -1;
                 });
                 if (paramMatch) {
                     initialEventName = paramMatch.eventName;
                 }
+            }
+
+            if (!initialEventName) {
+                document.getElementById('orderForm').style.display = 'none';
+                const closedDiv = document.getElementById('closedMsg');
+                closedDiv.innerHTML = 'Online ordering is currently unavailable.';
+                closedDiv.style.display = 'block';
+                return;
             }
 
             selectEvent(initialEventName);
@@ -570,82 +594,4 @@
                 // Hide the loading overlay once response arrives
                 document.getElementById('loadingOverlay').style.display = 'none';
 
-                if (data.result === 'success') {
-                    const now = new Date();
-                    const sydneyDateTime = now.toLocaleString('en-AU', {
-                        timeZone: 'Australia/Sydney',
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric',
-                        hour: 'numeric',
-                        minute: '2-digit',
-                        hour12: true
-                    });
-
-                    const orderIdDisplay = data.orderId ? data.orderId : 'N/A';
-
-                    lastReceiptData = {
-                        orderId: orderIdDisplay,
-                        orderDate: `${sydneyDateTime} `,
-                        eventName: currentEventName,
-                        customerName: custName,
-                        customerMobile: custMobile,
-                        orderType: orderType,
-                        locationLabel: locationLabel,
-                        locationAddress: KITCHEN_ADDRESS,
-                        items: receiptItemsList,
-                        totalAmount: totalAmount
-                    };
-
-                    document.getElementById('customerReceiptEmail').value = '';
-                    const emailStatusEl = document.getElementById('emailStatusMsg');
-                    emailStatusEl.style.display = 'none';
-                    emailStatusEl.textContent = '';
-
-                    document.getElementById('receiptDetails').innerHTML = `
-                        <h4>Order Summary</h4>
-                        <div style="margin-bottom:8px;">
-                            <strong>Order ID:</strong> ${orderIdDisplay}<br>
-                            <strong>Order Date:</strong> ${sydneyDateTime} <br>
-                            ${currentEventName ? `<strong>Menu:</strong> ${currentEventName}<br>` : ''}
-                            <strong>Name:</strong> ${custName}<br>
-                            <strong>Mobile:</strong> ${custMobile}<br>
-                            <strong>Order Type:</strong> ${orderType}<br>
-                            <strong>${locationLabel}:</strong> <a href="${KITCHEN_MAPS_URL}" target="_blank" rel="noopener noreferrer" style="color:#2d6a4f;">${KITCHEN_ADDRESS}</a>
-                        </div>
-                        <div style="border-top:1px solid #eee; padding-top:8px;">
-                            ${receiptItemsHtml}
-                        </div>
-                        <div class="receipt-total">
-                            <span>Total Paid / Due:</span>
-                            <span>${totalAmount}</span>
-                        </div>
-                        <div style="margin-top:12px; padding:10px; background:#fdfcdc; border:1px solid #f1dca7; border-radius:6px; text-align:center;">
-                            <div style="font-size: 1.1rem; font-weight: bold; color: #000;">PayID: 0433949007</div>
-                            <div style="font-size: 0.95rem; color: #333; font-weight: 600;">Arthi Shivaram</div>
-                        </div>
-                    `;
-
-                    document.getElementById('eventSwitcher').style.display = 'none';
-                    document.getElementById('orderForm').style.display = 'none';
-
-                    // WHATSAPP JS LOGIC (Currently Commented Out)
-                    /*
-                    const whatsappUrl = `https://wa.me/61433949007?text=` + encodeURIComponent(summaryText);
-                    document.getElementById('whatsappLink').setAttribute('href', whatsappUrl);
-                    */
-
-                    document.getElementById('successScreen').style.display = 'block';
-                } else {
-                    throw new Error(data.error || 'Unknown error');
-                }
-            })
-            .catch(err => {
-                // Hide the loading overlay if an error occurs
-                document.getElementById('loadingOverlay').style.display = 'none';
-                alert('Error submitting order: ' + err.message);
-            });
-        }
-    </script>
-</body>
-</html>
+                if (data.result === 'success')
